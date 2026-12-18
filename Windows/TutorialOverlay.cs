@@ -233,8 +233,11 @@ public sealed class TutorialOverlay
                 ImGui.PushStyleColor(ImGuiCol.Button, Theme.SupportPink);
                 ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.SupportHover);
                 ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.SupportPink);
-                if (ImGui.Button(L.T("♥ Support on Ko-fi", "♥ Apoiar no Ko-fi"), new Vector2(165, 28)))
+                if (ImGui.Button("♥ Ko-fi", new Vector2(88, 28)))
                     OpenUrl(KofiUrl);
+                ImGui.SameLine(0, 6);
+                if (ImGui.Button("♥ Patreon", new Vector2(96, 28)))
+                    OpenUrl("https://www.patreon.com/cw/n0way02");
                 ImGui.PopStyleColor(3);
                 ImGui.SameLine();
                 if (Theme.SubtleButton("GitHub", false, new Vector2(82, 28)))

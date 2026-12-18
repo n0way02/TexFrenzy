@@ -3,7 +3,7 @@
     "Author": "n0way02",
     "Name": "TexFrenzy",
     "InternalName": "TexFrenzy",
-    "AssemblyVersion": "1.0.0.1",
+    "AssemblyVersion": "1.0.0.2",
     "Punchline": "In-Game Texture Studio — merge tattoos, Au Ra scales & body mods with auto background removal and 1-click Penumbra preview!",
     "Description": "Full in-game Texture Studio & Mod Merger for FFXIV (Dalamud + Penumbra). Stack multiple tattoos, Au Ra scales (Raen, Xaela & colored scale mods!), makeup, and body textures across Diffuse, Normal (RNM bump blending), and Multi maps. Features smart Tattoo Skin-Divide & Auto Scale Protection, Mask Brush/Eraser with Undo, Transform & Color/Tint controls, crash-proof Auto-Save, native Dalamud file picker, 1-click Apply to Character / Revert via Penumbra IPC, and .pmp/.tex/.dds/.png export. Bilingual EN / PT-BR UI.",
     "Changelog": "v1.0.0.1: Added Report Bug button in the header and Tutorial that opens GitHub Issues directly.",

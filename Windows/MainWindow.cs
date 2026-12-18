@@ -173,15 +173,23 @@ public sealed class MainWindow : Window, IDisposable
         if (targetX > ImGui.GetCursorPosX()) ImGui.SameLine(targetX);
         else ImGui.SameLine();
 
-        // PetFrenzy coral-pink Support Me button
+        // PetFrenzy coral-pink Support Me button (opens Ko-fi + Patreon chooser)
         ImGui.PushStyleColor(ImGuiCol.Button, Theme.SupportPink);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.SupportHover);
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.SupportPink);
         if (IconTextButton(FontAwesomeIcon.Heart, L.T("Support Me", "Apoiar"), new Vector2(114, 28)))
-            TutorialOverlay.OpenUrl("https://ko-fi.com/n0way02");
+            ImGui.OpenPopup("##TfSupportMenu");
         ImGui.PopStyleColor(3);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Support on Ko-fi\nhttps://ko-fi.com/n0way02");
+            ImGui.SetTooltip(L.T("Support on Ko-fi or Patreon", "Apoiar no Ko-fi ou Patreon"));
+        if (ImGui.BeginPopup("##TfSupportMenu"))
+        {
+            if (ImGui.MenuItem("Ko-fi  (ko-fi.com/n0way02)"))
+                TutorialOverlay.OpenUrl("https://ko-fi.com/n0way02");
+            if (ImGui.MenuItem("Patreon  (patreon.com/cw/n0way02)"))
+                TutorialOverlay.OpenUrl("https://www.patreon.com/cw/n0way02");
+            ImGui.EndPopup();
+        }
 
         ImGui.SameLine(0, 6);
         ImGui.PushStyleColor(ImGuiCol.Button, Theme.BgSurface);
