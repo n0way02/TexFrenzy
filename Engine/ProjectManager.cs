@@ -31,12 +31,195 @@ public sealed class ProjectManager : IDisposable
     public bool IsCompositing { get; private set; }
     public string StatusMessage { get; set; } = string.Empty;
 
-    private readonly Stack<(Guid LayerId, byte[] MaskSnapshot)> _undoStack = new();
+    private sealed class HistoryState
+    {
+        public TextureChannel Channel { get; init; }
+        public Guid? SelectedLayerId { get; init; }
+        public List<LayerSnapshot> Layers { get; init; } = [];
+    }
+
+    private sealed class LayerSnapshot
+    {
+        public TextureLayer LayerRef { get; init; } = null!;
+        public bool Visible { get; init; }
+        public bool Locked { get; init; }
+        public float Opacity { get; init; }
+        public BlendMode BlendMode { get; init; }
+        public float OffsetX { get; init; }
+        public float OffsetY { get; init; }
+        public float Scale { get; init; }
+        public float RotationDeg { get; init; }
+        public bool FlipH { get; init; }
+        public bool FlipV { get; init; }
+        public BgRemovalMode BgRemoval { get; init; }
+        public Vector3 KeyColor { get; init; }
+        public float Tolerance { get; init; }
+        public float Feather { get; init; }
+        public bool InvertRemoval { get; init; }
+        public bool PreserveDarkInk { get; init; }
+        public bool ProtectUnderlyingScales { get; init; }
+        public ScaleProtectMode ScaleProtectMode { get; init; }
+        public float ScaleProtectThreshold { get; init; }
+        public Vector3 ScaleProtectColor { get; init; }
+        public float HueShift { get; init; }
+        public float Saturation { get; init; }
+        public float Brightness { get; init; }
+        public float Contrast { get; init; }
+        public Vector3 TintColor { get; init; }
+        public float TintStrength { get; init; }
+        public int MaskSize { get; init; }
+        public byte[]? MaskCopy { get; init; }
+    }
+
+    private readonly List<HistoryState> _undoStack = [];
+    private readonly List<HistoryState> _redoStack = [];
     private RgbaImage? _pendingGpuUpload;
     private readonly object _sync = new();
     private bool _autosavePending;
     private DateTime _lastEditUtc = DateTime.MinValue;
     private bool _isSaving;
+
+    public bool CanUndo => _undoStack.Count > 0;
+    public bool CanRedo => _redoStack.Count > 0;
+    public int UndoCount => _undoStack.Count;
+    public int RedoCount => _redoStack.Count;
+
+    private HistoryState CaptureState(ChannelDocument doc)
+    {
+        var st = new HistoryState
+        {
+            Channel = doc.Channel,
+            SelectedLayerId = doc.SelectedLayerId
+        };
+        foreach (var l in doc.Layers)
+        {
+            st.Layers.Add(new LayerSnapshot
+            {
+                LayerRef = l,
+                Visible = l.Visible,
+                Locked = l.Locked,
+                Opacity = l.Opacity,
+                BlendMode = l.BlendMode,
+                OffsetX = l.OffsetX,
+                OffsetY = l.OffsetY,
+                Scale = l.Scale,
+                RotationDeg = l.RotationDeg,
+                FlipH = l.FlipH,
+                FlipV = l.FlipV,
+                BgRemoval = l.BgRemoval,
+                KeyColor = l.KeyColor,
+                Tolerance = l.Tolerance,
+                Feather = l.Feather,
+                InvertRemoval = l.InvertRemoval,
+                PreserveDarkInk = l.PreserveDarkInk,
+                ProtectUnderlyingScales = l.ProtectUnderlyingScales,
+                ScaleProtectMode = l.ScaleProtectMode,
+                ScaleProtectThreshold = l.ScaleProtectThreshold,
+                ScaleProtectColor = l.ScaleProtectColor,
+                HueShift = l.HueShift,
+                Saturation = l.Saturation,
+                Brightness = l.Brightness,
+                Contrast = l.Contrast,
+                TintColor = l.TintColor,
+                TintStrength = l.TintStrength,
+                MaskSize = l.MaskSize,
+                MaskCopy = l.Mask != null ? (byte[])l.Mask.Clone() : null
+            });
+        }
+        return st;
+    }
+
+    private void ApplyState(HistoryState st)
+    {
+        ActiveChannel = st.Channel;
+        var doc = ActiveDoc;
+        doc.Layers.Clear();
+        foreach (var s in st.Layers)
+        {
+            var l = s.LayerRef;
+            l.Visible = s.Visible;
+            l.Locked = s.Locked;
+            l.Opacity = s.Opacity;
+            l.BlendMode = s.BlendMode;
+            l.OffsetX = s.OffsetX;
+            l.OffsetY = s.OffsetY;
+            l.Scale = s.Scale;
+            l.RotationDeg = s.RotationDeg;
+            l.FlipH = s.FlipH;
+            l.FlipV = s.FlipV;
+            l.BgRemoval = s.BgRemoval;
+            l.KeyColor = s.KeyColor;
+            l.Tolerance = s.Tolerance;
+            l.Feather = s.Feather;
+            l.InvertRemoval = s.InvertRemoval;
+            l.PreserveDarkInk = s.PreserveDarkInk;
+            l.ProtectUnderlyingScales = s.ProtectUnderlyingScales;
+            l.ScaleProtectMode = s.ScaleProtectMode;
+            l.ScaleProtectThreshold = s.ScaleProtectThreshold;
+            l.ScaleProtectColor = s.ScaleProtectColor;
+            l.HueShift = s.HueShift;
+            l.Saturation = s.Saturation;
+            l.Brightness = s.Brightness;
+            l.Contrast = s.Contrast;
+            l.TintColor = s.TintColor;
+            l.TintStrength = s.TintStrength;
+            if (s.MaskCopy != null && s.MaskSize > 0)
+            {
+                l.EnsureMask(s.MaskSize);
+                Buffer.BlockCopy(s.MaskCopy, 0, l.Mask!, 0, s.MaskCopy.Length);
+            }
+            else if (l.Mask != null)
+            {
+                l.ResetMask();
+            }
+            doc.Layers.Add(l);
+        }
+        doc.SelectedLayerId = st.SelectedLayerId;
+        MarkDirty(doc);
+    }
+
+    public void PushUndo(ChannelDocument? doc = null)
+    {
+        var target = doc ?? ActiveDoc;
+        _undoStack.Add(CaptureState(target));
+        if (_undoStack.Count > 35)
+            _undoStack.RemoveAt(0);
+        _redoStack.Clear();
+    }
+
+    public bool Undo()
+    {
+        if (_undoStack.Count == 0) return false;
+        var prev = _undoStack[^1];
+        _undoStack.RemoveAt(_undoStack.Count - 1);
+        var curDoc = prev.Channel switch
+        {
+            TextureChannel.Normal => Normal,
+            TextureChannel.Multi  => Multi,
+            _                     => Diffuse
+        };
+        _redoStack.Add(CaptureState(curDoc));
+        ApplyState(prev);
+        StatusMessage = L.T("Undid last action.", "Última alteração desfeita.");
+        return true;
+    }
+
+    public bool Redo()
+    {
+        if (_redoStack.Count == 0) return false;
+        var next = _redoStack[^1];
+        _redoStack.RemoveAt(_redoStack.Count - 1);
+        var curDoc = next.Channel switch
+        {
+            TextureChannel.Normal => Normal,
+            TextureChannel.Multi  => Multi,
+            _                     => Diffuse
+        };
+        _undoStack.Add(CaptureState(curDoc));
+        ApplyState(next);
+        StatusMessage = L.T("Redid action.", "Alteração refeita.");
+        return true;
+    }
 
     public void MarkDirty(ChannelDocument? doc = null)
     {
@@ -51,6 +234,7 @@ public sealed class ProjectManager : IDisposable
         Normal.Layers.Clear();  Normal.TargetGamePath = string.Empty;  Normal.SelectedLayerId = null;  Normal.Dirty = true;
         Multi.Layers.Clear();   Multi.TargetGamePath = string.Empty;   Multi.SelectedLayerId = null;   Multi.Dirty = true;
         _undoStack.Clear();
+        _redoStack.Clear();
         PreviewWrap?.Dispose();
         PreviewWrap = null;
         LastPreviewImage = null;
@@ -68,6 +252,7 @@ public sealed class ProjectManager : IDisposable
     public void AddLayer(TextureLayer layer, ChannelDocument? doc = null)
     {
         var target = doc ?? ActiveDoc;
+        PushUndo(target);
         if (target.Channel == TextureChannel.Normal && target.Layers.Count > 0)
             layer.BlendMode = BlendMode.NormalMapRnm;
 
@@ -79,33 +264,9 @@ public sealed class ProjectManager : IDisposable
         MarkDirty(target);
     }
 
-    public void PushMaskUndo(TextureLayer layer)
-    {
-        layer.EnsureMask();
-        if (_undoStack.Count >= 20)
-        {
-            // Keep memory bounded
-            var keep = new List<(Guid, byte[])>(_undoStack);
-            keep.RemoveAt(keep.Count - 1);
-            _undoStack.Clear();
-            for (var i = keep.Count - 1; i >= 0; i--)
-                _undoStack.Push(keep[i]);
-        }
-        _undoStack.Push((layer.Id, (byte[])layer.Mask!.Clone()));
-    }
+    public void PushMaskUndo(TextureLayer layer) => PushUndo(ActiveDoc);
 
-    public bool UndoMask()
-    {
-        if (_undoStack.Count == 0) return false;
-        var (layerId, snapshot) = _undoStack.Pop();
-        var layer = ActiveDoc.Layers.Find(l => l.Id == layerId);
-        if (layer?.Mask == null || layer.Mask.Length != snapshot.Length) return false;
-        Buffer.BlockCopy(snapshot, 0, layer.Mask, 0, snapshot.Length);
-        ActiveDoc.Dirty = true;
-        return true;
-    }
-
-    public bool CanUndo => _undoStack.Count > 0;
+    public bool UndoMask() => Undo();
 
     /// <summary>Paints a soft circular brush dab on the selected layer's alpha mask.</summary>
     public void PaintMaskAt(TextureLayer layer, float u, float v, float radiusNorm, float hardness, bool erase)

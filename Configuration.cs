@@ -35,5 +35,8 @@ public class Configuration : IPluginConfiguration
     /// <summary>Last directory opened in file dialogs.</summary>
     public string LastDirectory { get; set; } = string.Empty;
 
+    /// <summary>Whether the interactive spotlight tutorial has been completed.</summary>
+    public bool TutorialCompleted { get; set; } = false;
+
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
 }

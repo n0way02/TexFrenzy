@@ -47,9 +47,15 @@ public sealed class Plugin : IDalamudPlugin
             HelpMessage = "Alias for /texfrenzy."
         });
 
-        PluginInterface.UiBuilder.Draw += _windowSystem.Draw;
+        PluginInterface.UiBuilder.Draw += DrawUi;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainWindow;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleMainWindow;
+    }
+
+    private void DrawUi()
+    {
+        _windowSystem.Draw();
+        _mainWindow.Tutorial.Draw(_mainWindow.IsOpen);
     }
 
     private void OnCommand(string command, string args)
@@ -65,7 +71,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
-        PluginInterface.UiBuilder.Draw -= _windowSystem.Draw;
+        PluginInterface.UiBuilder.Draw -= DrawUi;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainWindow;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainWindow;
 
