@@ -166,9 +166,9 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.SameLine(0, 0);
         ImGui.TextColored(Theme.YellowMain, "FRENZY");
         ImGui.SameLine(0, 8);
-        ImGui.TextDisabled("v1.0.0  •  In-Game Texture Studio");
+        ImGui.TextDisabled("v1.0.0.1  •  In-Game Texture Studio");
 
-        const float rightW = 308f;
+        const float rightW = 420f;
         var targetX = ImGui.GetWindowWidth() - rightW - 14f;
         if (targetX > ImGui.GetCursorPosX()) ImGui.SameLine(targetX);
         else ImGui.SameLine();
@@ -177,18 +177,28 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.PushStyleColor(ImGuiCol.Button, Theme.SupportPink);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.SupportHover);
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.SupportPink);
-        if (IconTextButton(FontAwesomeIcon.Heart, L.T("Support Me", "Apoiar"), new Vector2(118, 28)))
+        if (IconTextButton(FontAwesomeIcon.Heart, L.T("Support Me", "Apoiar"), new Vector2(114, 28)))
             TutorialOverlay.OpenUrl("https://ko-fi.com/n0way02");
         ImGui.PopStyleColor(3);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Support on Ko-fi\nhttps://ko-fi.com/n0way02");
 
         ImGui.SameLine(0, 6);
-        if (Theme.SubtleButton(L.T("? Tutorial", "? Tutorial"), Tutorial.IsActive, new Vector2(96, 28)))
+        ImGui.PushStyleColor(ImGuiCol.Button, Theme.BgSurface);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.70f, 0.24f, 0.20f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.RedDanger);
+        if (IconTextButton(FontAwesomeIcon.Bug, L.T("Report Bug", "Reportar Bug"), new Vector2(118, 28)))
+            TutorialOverlay.OpenUrl("https://github.com/n0way02/TexFrenzy/issues/new");
+        ImGui.PopStyleColor(3);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(L.T("Open GitHub Issues to report a bug or suggest a feature", "Abrir GitHub Issues para reportar um bug ou sugerir melhoria"));
+
+        ImGui.SameLine(0, 6);
+        if (Theme.SubtleButton(L.T("? Tutorial", "? Tutorial"), Tutorial.IsActive, new Vector2(90, 28)))
             Tutorial.Start();
 
         ImGui.SameLine(0, 6);
-        if (Theme.SubtleButton(L.IsPt ? "PT / EN" : "EN / PT", false, new Vector2(74, 28)))
+        if (Theme.SubtleButton(L.IsPt ? "PT / EN" : "EN / PT", false, new Vector2(72, 28)))
         {
             Plugin.Config.Language = L.IsPt ? "en" : "pt";
             Plugin.Config.Save();

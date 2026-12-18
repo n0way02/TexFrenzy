@@ -237,8 +237,11 @@ public sealed class TutorialOverlay
                     OpenUrl(KofiUrl);
                 ImGui.PopStyleColor(3);
                 ImGui.SameLine();
-                if (Theme.SubtleButton("GitHub", false, new Vector2(90, 28)))
+                if (Theme.SubtleButton("GitHub", false, new Vector2(82, 28)))
                     OpenUrl(GithubUrl);
+                ImGui.SameLine();
+                if (Theme.SubtleButton(L.T("Report Bug", "Reportar Bug"), false, new Vector2(108, 28)))
+                    OpenUrl(GithubUrl + "/issues/new");
             }
 
             ImGui.Spacing();
