@@ -2,7 +2,7 @@
   "Author": "n0way02",
   "Name": "TexFrenzy",
   "InternalName": "TexFrenzy",
-  "AssemblyVersion": "1.0.0.2",
+  "AssemblyVersion": "1.0.0.3",
   "Description": "In-game FFXIV Texture Studio & Mod Merger! Combine body tattoos, Au Ra scales, makeup, Diffuse/Normal/Multi maps right inside FFXIV with automatic background extraction (Base Skin Diff, Blend Modes, Chroma Key), Mask Brush/Eraser, Color/Hue adjustments, and 1-click live Penumbra apply & redraw.",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,

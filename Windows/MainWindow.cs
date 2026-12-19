@@ -168,28 +168,20 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.SameLine(0, 8);
         ImGui.TextDisabled("v1.0.0.1  •  In-Game Texture Studio");
 
-        const float rightW = 420f;
+        const float rightW = 392f;
         var targetX = ImGui.GetWindowWidth() - rightW - 14f;
         if (targetX > ImGui.GetCursorPosX()) ImGui.SameLine(targetX);
         else ImGui.SameLine();
 
-        // PetFrenzy coral-pink Support Me button (opens Ko-fi + Patreon chooser)
-        ImGui.PushStyleColor(ImGuiCol.Button, Theme.SupportPink);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.SupportHover);
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.SupportPink);
-        if (IconTextButton(FontAwesomeIcon.Heart, L.T("Support Me", "Apoiar"), new Vector2(114, 28)))
-            ImGui.OpenPopup("##TfSupportMenu");
-        ImGui.PopStyleColor(3);
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(L.T("Support on Ko-fi or Patreon", "Apoiar no Ko-fi ou Patreon"));
-        if (ImGui.BeginPopup("##TfSupportMenu"))
-        {
-            if (ImGui.MenuItem("Ko-fi  (ko-fi.com/n0way02)"))
-                TutorialOverlay.OpenUrl("https://ko-fi.com/n0way02");
-            if (ImGui.MenuItem("Patreon  (patreon.com/cw/n0way02)"))
-                TutorialOverlay.OpenUrl("https://www.patreon.com/cw/n0way02");
-            ImGui.EndPopup();
-        }
+        // Split Patreon (top) / Ko-fi (bottom) support pill
+        DrawSupportSplitPill(
+            "TfSupport",
+            new Vector2(86f, 30f),
+            L.T(
+                "TexFrenzy is 100% free, saving you hours of Photoshop work right inside FFXIV. Please consider supporting!",
+                "O TexFrenzy é 100% grátis e te poupa horas no Photoshop direto no FFXIV. Considere apoiar!"),
+            () => TutorialOverlay.OpenUrl("https://www.patreon.com/cw/n0way02"),
+            () => TutorialOverlay.OpenUrl("https://ko-fi.com/n0way02"));
 
         ImGui.SameLine(0, 6);
         ImGui.PushStyleColor(ImGuiCol.Button, Theme.BgSurface);
@@ -1165,6 +1157,70 @@ public sealed class MainWindow : Window, IDisposable
             var p1 = new Vector2(MathF.Min(max.X, p0.X + cell), MathF.Min(max.Y, p0.Y + cell));
             dl.AddRectFilled(p0, p1, c1);
         }
+    }
+
+    private static void DrawSupportSplitPill(string id, Vector2 size, string tooltipText, Action onPatreon, Action onKofi)
+    {
+        var pos = ImGui.GetCursorScreenPos();
+        var halfH = MathF.Floor(size.Y * 0.5f);
+        var botH = size.Y - halfH;
+        var dl = ImGui.GetWindowDrawList();
+        var rounding = MathF.Min(7f, halfH * 0.55f);
+
+        ImGui.BeginGroup();
+        var patreonClicked = ImGui.InvisibleButton($"##{id}_patreon", new Vector2(size.X, halfH));
+        var patreonHovered = ImGui.IsItemHovered();
+        var patreonActive = ImGui.IsItemActive();
+
+        ImGui.SetCursorScreenPos(new Vector2(pos.X, pos.Y + halfH));
+        var kofiClicked = ImGui.InvisibleButton($"##{id}_kofi", new Vector2(size.X, botH));
+        var kofiHovered = ImGui.IsItemHovered();
+        var kofiActive = ImGui.IsItemActive();
+        ImGui.EndGroup();
+
+        var patreonCol = patreonActive
+            ? ImGui.GetColorU32(new Vector4(0.38f, 0.16f, 0.78f, 1f))
+            : patreonHovered
+                ? ImGui.GetColorU32(new Vector4(0.58f, 0.33f, 1.00f, 1f))
+                : ImGui.GetColorU32(new Vector4(0.49f, 0.23f, 0.93f, 1f));
+
+        var kofiCol = kofiActive
+            ? ImGui.GetColorU32(new Vector4(0.84f, 0.70f, 0.04f, 1f))
+            : kofiHovered
+                ? ImGui.GetColorU32(new Vector4(1.00f, 0.90f, 0.30f, 1f))
+                : ImGui.GetColorU32(new Vector4(0.96f, 0.82f, 0.09f, 1f));
+
+        dl.AddRectFilled(pos, new Vector2(pos.X + size.X, pos.Y + halfH), patreonCol, rounding, ImDrawFlags.RoundCornersTop);
+        dl.AddRectFilled(new Vector2(pos.X, pos.Y + halfH), new Vector2(pos.X + size.X, pos.Y + size.Y), kofiCol, rounding, ImDrawFlags.RoundCornersBottom);
+        dl.AddLine(new Vector2(pos.X, pos.Y + halfH), new Vector2(pos.X + size.X, pos.Y + halfH), ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.22f)), 1f);
+
+        var font = ImGui.GetFont();
+        var fontSize = ImGui.GetFontSize() * 0.82f;
+        var white = ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 1f));
+        var scaleRatio = fontSize / ImGui.GetFontSize();
+
+        var pSize = ImGui.CalcTextSize("Patreon") * scaleRatio;
+        dl.AddText(font, fontSize, new Vector2(pos.X + (size.X - pSize.X) * 0.5f, pos.Y + (halfH - pSize.Y) * 0.5f), white, "Patreon");
+
+        var kSize = ImGui.CalcTextSize("Ko-Fi") * scaleRatio;
+        var darkText = ImGui.GetColorU32(new Vector4(0.09f, 0.04f, 0.15f, 1f));
+        dl.AddText(font, fontSize, new Vector2(pos.X + (size.X - kSize.X) * 0.5f, pos.Y + halfH + (botH - kSize.Y) * 0.5f), darkText, "Ko-Fi");
+
+        if (patreonHovered || kofiHovered)
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12f, 8f));
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 6f);
+            ImGui.PushStyleColor(ImGuiCol.PopupBg, new Vector4(0.08f, 0.08f, 0.11f, 0.96f));
+            ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(1f, 1f, 1f, 0.16f));
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(tooltipText);
+            ImGui.EndTooltip();
+            ImGui.PopStyleColor(2);
+            ImGui.PopStyleVar(2);
+        }
+
+        if (patreonClicked) onPatreon();
+        if (kofiClicked) onKofi();
     }
 
     public void Dispose() { }
