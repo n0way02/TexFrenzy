@@ -37,17 +37,17 @@ public sealed class TutorialOverlay
 
         new(
             TargetKey: "import_card",
-            TitleEn: "1. Import Mods, Images & Skins",
-            TitlePt: "1. Importar Mods, Imagens e Peles",
-            BodyEn: "• Penumbra / .PMP: Browse textures inside your installed mods or open .pmp files.\n• Image File: Load PNG, DDS, TEX, or TGA (multi-select supported).\n• Active / Vanilla Skin: Load your active Bibo+, Gen3, TBSE, or Vanilla body skin in 1 click.",
-            BodyPt: "• Penumbra / .PMP: Puxe texturas direto dos seus mods instalados ou abra arquivos .pmp.\n• Arquivo de Imagem: Carregue PNG, DDS, TEX ou TGA (aceita vários de uma vez).\n• Pele Ativa / Vanilla: Carregue seu Bibo+, Gen3, TBSE ou Vanilla ativo em 1 clique."),
+            TitleEn: "1. Import Mods, Body & Face Skins",
+            TitlePt: "1. Importar Mods, Corpo e Rosto",
+            BodyEn: "• Penumbra / .PMP: Browse textures inside installed mods or open .pmp files.\n• Image File: Load PNG, DDS, TEX, or TGA (multi-select supported).\n• Body & Face / Makeup: Load Bibo+/Gen3/TBSE/Vanilla body OR auto-detect your character's Dawntrail Face texture in 1 click!",
+            BodyPt: "• Penumbra / .PMP: Puxe texturas direto dos mods instalados ou abra .pmp.\n• Arquivo de Imagem: Carregue PNG, DDS, TEX ou TGA (vários de uma vez).\n• Corpo & Rosto/Maquiagem: Carregue Bibo+/Gen3/TBSE/Vanilla OU auto-detecte o rosto Dawntrail do seu personagem em 1 clique!"),
 
         new(
             TargetKey: "tools_card",
-            TitleEn: "2. Photoshop Canvas Tools",
-            TitlePt: "2. Ferramentas Estilo Photoshop",
-            BodyEn: "• Pan / Zoom & Move Layer: Navigate or drag loose tattoo PNGs into place.\n• Mask Eraser & Restore: Paint directly on the canvas to erase or bring back any part of a layer.\n• Eyedropper: Click the canvas to pick a background color to remove.",
-            BodyPt: "• Mover Tela & Mover Camada: Navegue ou arraste PNGs soltos direto pro lugar.\n• Borracha & Restaurar: Pinte direto no canvas para apagar ou restaurar qualquer parte da camada.\n• Conta-gotas: Clique no canvas para capturar a cor de fundo a remover."),
+            TitleEn: "2. Photoshop Tools & Brush Symmetry",
+            TitlePt: "2. Ferramentas & Simetria no Pincel",
+            BodyEn: "• Pan / Zoom & Move Layer: Navigate or drag loose PNGs into place.\n• Mask Eraser & Restore: Paint directly on the canvas — toggle 'Symmetry (Mirror X)' to erase/paint both left and right sides at once!\n• Eyedropper: Click the canvas to pick a background color to remove.",
+            BodyPt: "• Mover Tela & Mover Camada: Navegue ou arraste PNGs soltos pro lugar.\n• Borracha & Restaurar: Pinte direto no canvas — ligue 'Simetria (Espelho X)' para apagar/pintar os dois lados ao mesmo tempo!\n• Conta-gotas: Clique no canvas para capturar a cor de fundo a remover."),
 
         new(
             TargetKey: "history_bar",
@@ -58,17 +58,17 @@ public sealed class TutorialOverlay
 
         new(
             TargetKey: "canvas_pane",
-            TitleEn: "4. Live Preview Canvas & Body Preset",
-            TitlePt: "4. Canvas ao Vivo e Corpo Alvo",
-            BodyEn: "Scroll to zoom, right-drag to pan, and use 'Body Preset...' below the canvas to pick official Reni's Guide paths (Bibo+, Gen3, TBSE, Au Ra, Vanilla).",
-            BodyPt: "Use o scroll para zoom, arraste com o botão direito para mover e clique em 'Escolher Corpo...' embaixo para preencher os caminhos oficiais (Bibo+, Gen3, TBSE, Au Ra, Vanilla)."),
+            TitleEn: "4. Live Canvas & Body / Face Presets",
+            TitlePt: "4. Canvas ao Vivo e Corpo / Rosto Alvo",
+            BodyEn: "Scroll to zoom, right-drag to pan, and use 'Body / Face...' below the canvas to auto-detect your character's face or pick official Dawntrail Body & Face paths.",
+            BodyPt: "Use o scroll para zoom, arraste com o botão direito para mover e clique em 'Corpo / Rosto...' embaixo para auto-detectar seu rosto ou escolher caminhos oficiais Dawntrail."),
 
         new(
             TargetKey: "layers_card",
-            TitleEn: "5. Layers & Blend Modes",
-            TitlePt: "5. Camadas e Mesclagem",
-            BodyEn: "Stack as many layers as you want! Toggle visibility, reorder with ^ / v, duplicate, adjust Opacity, or switch Blend Modes (use Multiply for dark tattoos on light backgrounds, or RNM for Normal Maps).",
-            BodyPt: "Empilhe quantas camadas quiser! Ligue/desligue, reordene com ^ / v, duplique, mude a Opacidade ou o Modo de Mesclagem (use Multiplicar pra tatuagens escuras, ou RNM em Normal Maps)."),
+            TitleEn: "5. Layers, Blend Modes & Mirror Flip",
+            TitlePt: "5. Camadas, Mesclagem e Espelhar",
+            BodyEn: "Stack as many layers as you want! Toggle visibility, reorder, duplicate, adjust Opacity/Blend Modes, and use Transform -> Flip H/V or 'Duplicate + Flip H' to mirror a tattoo or makeup to the opposite side in 1 click!",
+            BodyPt: "Empilhe quantas camadas quiser! Ligue/desligue, reordene, duplique, ajuste Opacidade/Mesclagem e use Transformar -> Espelhar H/V ou 'Duplicar Espelhado' para copiar uma tatuagem/maquiagem pro outro lado em 1 clique!"),
 
         new(
             TargetKey: "extractor_card",
@@ -79,10 +79,10 @@ public sealed class TutorialOverlay
 
         new(
             TargetKey: "apply_bar",
-            TitleEn: "7. Apply to Character, Revert & Export",
-            TitlePt: "7. Aplicar no Personagem, Tirar e Exportar",
-            BodyEn: "• Apply to Character: Compiles compact .tex files into 'TexFrenzy Output' in Penumbra, enables it, and redraws you live!\n• Revert: Disables the preview mod and restores your character in 1 click.\n• Export: Save as .pmp, .png, .tex, or .dds.",
-            BodyPt: "• Aplicar no Personagem: Gera o .tex no mod 'TexFrenzy Output' do Penumbra, ativa e atualiza seu personagem ao vivo!\n• Tirar: Desativa o mod de preview e volta seu personagem ao normal em 1 clique.\n• Exportar: Salve em .pmp, .png, .tex ou .dds."),
+            TitleEn: "7. Apply Live, Saved Projects & .PMP Options",
+            TitlePt: "7. Aplicar, Projetos Salvos e .PMP c/ Opções",
+            BodyEn: "• Apply / Revert: Preview live on your character via Penumbra and revert in 1 click.\n• Projects: Save & switch between multiple named looks (Casual, Makeup, Alts).\n• Export -> .PMP with Options: Bundle multiple looks into ONE Penumbra mod with selectable toggles!",
+            BodyPt: "• Aplicar / Tirar: Veja ao vivo no personagem pelo Penumbra e remova em 1 clique.\n• Projetos: Salve e alterne entre vários looks nomeados (Casual, Maquiagem, Alts).\n• Exportar -> .PMP c/ Opções: Junte vários looks em UM mod Penumbra com opções selecionáveis!"),
 
         new(
             TargetKey: "",

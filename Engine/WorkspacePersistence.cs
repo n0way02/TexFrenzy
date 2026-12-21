@@ -9,10 +9,18 @@ using TexFrenzy.Imaging;
 
 namespace TexFrenzy.Engine;
 
+public sealed record SavedProjectInfo(
+    string SlotId,
+    string DisplayName,
+    DateTime SavedAtUtc,
+    int TotalLayers,
+    string TargetPath);
+
 /// <summary>
 /// Persists and restores the full TexFrenzy editing session (all 3 channels, layers,
 /// source images, masks, transforms, color adjustments, background removal settings, and target paths)
 /// inside the plugin config directory so crashes, reloads, or updates never lose work.
+/// Also manages named multi-project slots in projects/&lt;slotId&gt;/.
 /// </summary>
 public static class WorkspacePersistence
 {
@@ -22,19 +30,165 @@ public static class WorkspacePersistence
     private static string GetAutosaveDir() =>
         Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "autosave");
 
-    public static void SaveSession(ProjectManager project)
+    private static string GetProjectsRootDir() =>
+        Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "projects");
+
+    public static void SaveSession(ProjectManager project) =>
+        SaveToDirectory(project, GetAutosaveDir(), project.CurrentProjectName);
+
+    public static bool LoadSession(ProjectManager project)
+    {
+        var ok = LoadFromDirectory(project, GetAutosaveDir(), out var restored, out var name);
+        if (ok && restored > 0)
+        {
+            project.CurrentProjectName = name;
+            project.StatusMessage = L.T(
+                $"Restored {restored} layer(s) from autosave.",
+                $"Restauradas {restored} camada(s) do salvamento automático.");
+            return true;
+        }
+        return false;
+    }
+
+    public static List<SavedProjectInfo> ListSavedProjects()
+    {
+        var list = new List<SavedProjectInfo>();
+        try
+        {
+            var root = GetProjectsRootDir();
+            if (!Directory.Exists(root)) return list;
+
+            foreach (var dir in Directory.GetDirectories(root))
+            {
+                var metaPath = Path.Combine(dir, "project.json");
+                if (!File.Exists(metaPath)) continue;
+                try
+                {
+                    var dto = JsonSerializer.Deserialize<SessionDto>(File.ReadAllText(metaPath));
+                    if (dto == null) continue;
+                    var slotId = Path.GetFileName(dir);
+                    var displayName = string.IsNullOrWhiteSpace(dto.DisplayName) ? slotId : dto.DisplayName;
+                    var count = (dto.Diffuse?.Layers.Count ?? 0) + (dto.Normal?.Layers.Count ?? 0) + (dto.Multi?.Layers.Count ?? 0);
+                    var target = dto.Diffuse?.TargetGamePath ?? dto.Normal?.TargetGamePath ?? string.Empty;
+                    var savedAt = dto.SavedAtUtc == default ? File.GetLastWriteTimeUtc(metaPath) : dto.SavedAtUtc;
+                    list.Add(new SavedProjectInfo(slotId, displayName, savedAt, count, target));
+                }
+                catch { /* skip corrupted slot */ }
+            }
+
+            list.Sort((a, b) => b.SavedAtUtc.CompareTo(a.SavedAtUtc));
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Failed to list saved TexFrenzy projects.");
+        }
+        return list;
+    }
+
+    public static bool SaveNamedProject(ProjectManager project, string displayName, string? existingSlotId = null)
+    {
+        var cleanName = (displayName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(cleanName))
+            cleanName = $"Project {DateTime.Now:yyyy-MM-dd HH-mm}";
+
+        var slotId = !string.IsNullOrWhiteSpace(existingSlotId)
+            ? existingSlotId
+            : MakeSafeSlotId(cleanName);
+
+        var dir = Path.Combine(GetProjectsRootDir(), slotId);
+        var ok = SaveToDirectory(project, dir, cleanName);
+        if (ok)
+        {
+            project.CurrentProjectName = cleanName;
+            SaveSession(project);
+            project.StatusMessage = L.T($"Saved project '{cleanName}'.", $"Projeto '{cleanName}' salvo.");
+        }
+        return ok;
+    }
+
+    public static bool LoadNamedProject(ProjectManager project, string slotId)
+    {
+        var dir = Path.Combine(GetProjectsRootDir(), slotId);
+        var ok = LoadFromDirectory(project, dir, out var restored, out var displayName);
+        if (ok)
+        {
+            project.ResetHistory();
+            project.CurrentProjectName = string.IsNullOrWhiteSpace(displayName) ? slotId : displayName;
+            SaveSession(project);
+            project.StatusMessage = L.T(
+                $"Loaded project '{project.CurrentProjectName}' ({restored} layer(s)).",
+                $"Projeto '{project.CurrentProjectName}' carregado ({restored} camada(s)).");
+        }
+        return ok;
+    }
+
+    /// <summary>Loads a saved project slot into a detached ProjectManager (used for multi-option .PMP export without altering the active workspace).</summary>
+    public static ProjectManager? LoadDetachedProject(string slotId, out string displayName)
+    {
+        var temp = new ProjectManager();
+        var dir = Path.Combine(GetProjectsRootDir(), slotId);
+        if (LoadFromDirectory(temp, dir, out var restored, out displayName) && restored > 0)
+            return temp;
+        return null;
+    }
+
+    public static bool DeleteNamedProject(string slotId)
     {
         lock (SaveLock)
         {
             try
             {
-                var dir = GetAutosaveDir();
+                var dir = Path.Combine(GetProjectsRootDir(), slotId);
+                if (Directory.Exists(dir))
+                {
+                    Directory.Delete(dir, recursive: true);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Warning(ex, $"Failed to delete project slot '{slotId}'.");
+            }
+            return false;
+        }
+    }
+
+    private static string MakeSafeSlotId(string name)
+    {
+        var chars = new List<char>(name.Length);
+        foreach (var ch in name.ToLowerInvariant())
+        {
+            if (char.IsLetterOrDigit(ch)) chars.Add(ch);
+            else if (ch is ' ' or '-' or '_') chars.Add('_');
+        }
+        var slug = new string(chars.ToArray()).Trim('_');
+        if (slug.Length > 36) slug = slug[..36];
+        if (string.IsNullOrWhiteSpace(slug)) slug = "project";
+
+        var root = GetProjectsRootDir();
+        var candidate = slug;
+        var suffix = 2;
+        while (Directory.Exists(Path.Combine(root, candidate)))
+        {
+            candidate = $"{slug}_{suffix++}";
+        }
+        return candidate;
+    }
+
+    private static bool SaveToDirectory(ProjectManager project, string dir, string displayName)
+    {
+        lock (SaveLock)
+        {
+            try
+            {
                 var layersDir = Path.Combine(dir, "layers");
                 Directory.CreateDirectory(layersDir);
 
                 var activeIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var dto = new SessionDto
                 {
+                    DisplayName = displayName ?? string.Empty,
+                    SavedAtUtc = DateTime.UtcNow,
                     ActiveChannel = (int)project.ActiveChannel,
                     Diffuse = SerializeChannel(project.Diffuse, layersDir, activeIds),
                     Normal  = SerializeChannel(project.Normal, layersDir, activeIds),
@@ -55,19 +209,22 @@ public static class WorkspacePersistence
                         try { File.Delete(f); } catch { }
                     }
                 }
+                return true;
             }
             catch (Exception ex)
             {
-                Plugin.Log.Warning(ex, "TexFrenzy autosave failed.");
+                Plugin.Log.Warning(ex, $"TexFrenzy save failed in '{dir}'.");
+                return false;
             }
         }
     }
 
-    public static bool LoadSession(ProjectManager project)
+    private static bool LoadFromDirectory(ProjectManager project, string dir, out int restored, out string displayName)
     {
+        restored = 0;
+        displayName = string.Empty;
         try
         {
-            var dir = GetAutosaveDir();
             var projectPath = Path.Combine(dir, "project.json");
             var layersDir = Path.Combine(dir, "layers");
             if (!File.Exists(projectPath)) return false;
@@ -75,25 +232,18 @@ public static class WorkspacePersistence
             var dto = JsonSerializer.Deserialize<SessionDto>(File.ReadAllText(projectPath));
             if (dto == null) return false;
 
-            var restored = 0;
+            displayName = dto.DisplayName ?? string.Empty;
             restored += RestoreChannel(dto.Diffuse, project.Diffuse, layersDir);
             restored += RestoreChannel(dto.Normal, project.Normal, layersDir);
             restored += RestoreChannel(dto.Multi, project.Multi, layersDir);
             project.ActiveChannel = (TextureChannel)Math.Clamp(dto.ActiveChannel, 0, 2);
-
-            if (restored > 0)
-            {
-                project.StatusMessage = L.T(
-                    $"Restored {restored} layer(s) from autosave.",
-                    $"Restauradas {restored} camada(s) do salvamento automático.");
-                return true;
-            }
+            return true;
         }
         catch (Exception ex)
         {
-            Plugin.Log.Warning(ex, "Failed to restore TexFrenzy autosave.");
+            Plugin.Log.Warning(ex, $"Failed to restore TexFrenzy project from '{dir}'.");
+            return false;
         }
-        return false;
     }
 
     public static void ClearAutosave()
@@ -254,6 +404,8 @@ public static class WorkspacePersistence
 
     private sealed class SessionDto
     {
+        public string DisplayName { get; set; } = string.Empty;
+        public DateTime SavedAtUtc { get; set; }
         public int ActiveChannel { get; set; }
         public ChannelDto? Diffuse { get; set; }
         public ChannelDto? Normal { get; set; }

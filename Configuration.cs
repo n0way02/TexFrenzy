@@ -38,5 +38,11 @@ public class Configuration : IPluginConfiguration
     /// <summary>Whether the interactive spotlight tutorial has been completed.</summary>
     public bool TutorialCompleted { get; set; } = false;
 
+    /// <summary>Automatically show Update Notes when a new version is installed.</summary>
+    public bool AutoShowChangelogOnUpdate { get; set; } = true;
+
+    /// <summary>Last TexFrenzy version whose changelog was viewed.</summary>
+    public string LastSeenChangelogVersion { get; set; } = string.Empty;
+
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
 }

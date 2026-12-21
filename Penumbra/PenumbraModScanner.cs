@@ -22,6 +22,8 @@ public sealed class ModTextureEntry
 
 public sealed record VanillaSkinPreset(string Label, string DiffusePath, string NormalPath, string MultiPath);
 
+public sealed record FaceRaceOption(string Label, string RaceCode, int FaceBaseOffset, int MaxFaces);
+
 /// <summary>
 /// Scans installed Penumbra mod folders and standalone .pmp archives to discover
 /// body/face/scale/tattoo textures along with their exact FFXIV game paths.
@@ -29,6 +31,142 @@ public sealed record VanillaSkinPreset(string Label, string DiffusePath, string 
 public static class PenumbraModScanner
 {
     private static readonly string[] TexExtensions = [".tex", ".dds", ".png", ".tga"];
+
+    // Official Dawntrail 7.0+ Face & Makeup race/clan codes (chara/human/cXXXX/obj/face/fYYYY/texture/cXXXXfYYYY_fac_base.tex)
+    public static readonly FaceRaceOption[] FaceRaceOptions =
+    [
+        new("Hyur Midlander (Female)",   "c0201", 0,   5),
+        new("Hyur Midlander (Male)",     "c0101", 0,   7),
+        new("Hyur Highlander (Female)",  "c0401", 0,   4),
+        new("Hyur Highlander (Male)",    "c0301", 0,   4),
+        new("Elezen (Female)",           "c0601", 0,   4),
+        new("Elezen (Male)",             "c0501", 0,   4),
+        new("Miqo'te Seeker (Female)",   "c0801", 0,   4),
+        new("Miqo'te Keeper (Female)",   "c0801", 100, 4),
+        new("Miqo'te Seeker (Male)",     "c0701", 0,   4),
+        new("Miqo'te Keeper (Male)",     "c0701", 100, 4),
+        new("Roegadyn (Female)",         "c1001", 0,   4),
+        new("Roegadyn (Male)",           "c0901", 0,   4),
+        new("Lalafell (Female)",         "c1201", 0,   4),
+        new("Lalafell (Male)",           "c1101", 0,   4),
+        new("Au Ra Raen (Female)",       "c1401", 0,   4),
+        new("Au Ra Xaela (Female)",      "c1401", 100, 4),
+        new("Au Ra Raen (Male)",         "c1301", 0,   4),
+        new("Au Ra Xaela (Male)",        "c1301", 100, 4),
+        new("Hrothgar Helions (Female)", "c1601", 0,   4),
+        new("Hrothgar Lost (Female)",    "c1601", 100, 4),
+        new("Hrothgar Helions (Male)",   "c1501", 0,   4),
+        new("Hrothgar Lost (Male)",      "c1501", 100, 4),
+        new("Viera Rava (Female)",       "c1801", 0,   4),
+        new("Viera Veena (Female)",      "c1801", 100, 4),
+        new("Viera Rava (Male)",         "c1701", 0,   4),
+        new("Viera Veena (Male)",        "c1701", 100, 4),
+    ];
+
+    public static VanillaSkinPreset BuildFacePreset(string label, string raceCode, int faceId)
+    {
+        var fCode = $"f{faceId:D4}";
+        var prefix = $"chara/human/{raceCode}/obj/face/{fCode}/texture/{raceCode}{fCode}_fac";
+        return new VanillaSkinPreset(
+            $"{label} — Face {faceId % 100} ({raceCode}/{fCode})",
+            $"{prefix}_base.tex",
+            $"{prefix}_norm.tex",
+            $"{prefix}_mask.tex");
+    }
+
+    /// <summary>
+    /// Detects the currently logged-in player's exact Dawntrail face texture paths
+    /// from Customize bytes (Race, Gender, Tribe, Face).
+    /// </summary>
+    public static VanillaSkinPreset? TryDetectLocalPlayerFace()
+    {
+        try
+        {
+            var player = Plugin.ObjectTable.LocalPlayer;
+            if (player == null) return null;
+            var cust = player.Customize;
+            if (cust.Length < 6) return null;
+
+            var race = cust[0];   // 1=Hyur, 2=Elezen, 3=Lala, 4=Miqo, 5=Roe, 6=AuRa, 7=Hroth, 8=Viera
+            var gender = cust[1]; // 0=Male, 1=Female
+            var tribe = cust[4];  // odd=clan1, even=clan2
+            var faceRaw = cust[5];
+
+            var isFemale = gender == 1;
+            var isSecondClan = (tribe % 2) == 0;
+
+            string raceCode;
+            string raceName;
+            int faceOffset = 0;
+
+            switch (race)
+            {
+                case 1: // Hyur (tribe 1=Midlander, 2=Highlander)
+                    if (isSecondClan)
+                    {
+                        raceCode = isFemale ? "c0401" : "c0301";
+                        raceName = isFemale ? "Highlander (F)" : "Highlander (M)";
+                    }
+                    else
+                    {
+                        raceCode = isFemale ? "c0201" : "c0101";
+                        raceName = isFemale ? "Midlander (F)" : "Midlander (M)";
+                    }
+                    break;
+                case 2: // Elezen
+                    raceCode = isFemale ? "c0601" : "c0501";
+                    raceName = isFemale ? "Elezen (F)" : "Elezen (M)";
+                    break;
+                case 3: // Lalafell
+                    raceCode = isFemale ? "c1201" : "c1101";
+                    raceName = isFemale ? "Lalafell (F)" : "Lalafell (M)";
+                    break;
+                case 4: // Miqo'te
+                    raceCode = isFemale ? "c0801" : "c0701";
+                    raceName = isSecondClan
+                        ? (isFemale ? "Miqo'te Keeper (F)" : "Miqo'te Keeper (M)")
+                        : (isFemale ? "Miqo'te Seeker (F)" : "Miqo'te Seeker (M)");
+                    if (isSecondClan) faceOffset = 100;
+                    break;
+                case 5: // Roegadyn
+                    raceCode = isFemale ? "c1001" : "c0901";
+                    raceName = isFemale ? "Roegadyn (F)" : "Roegadyn (M)";
+                    break;
+                case 6: // Au Ra
+                    raceCode = isFemale ? "c1401" : "c1301";
+                    raceName = isSecondClan
+                        ? (isFemale ? "Au Ra Xaela (F)" : "Au Ra Xaela (M)")
+                        : (isFemale ? "Au Ra Raen (F)" : "Au Ra Raen (M)");
+                    if (isSecondClan) faceOffset = 100;
+                    break;
+                case 7: // Hrothgar
+                    raceCode = isFemale ? "c1601" : "c1501";
+                    raceName = isSecondClan
+                        ? (isFemale ? "Hrothgar Lost (F)" : "Hrothgar Lost (M)")
+                        : (isFemale ? "Hrothgar Helions (F)" : "Hrothgar Helions (M)");
+                    if (isSecondClan) faceOffset = 100;
+                    break;
+                case 8: // Viera
+                    raceCode = isFemale ? "c1801" : "c1701";
+                    raceName = isSecondClan
+                        ? (isFemale ? "Viera Veena (F)" : "Viera Veena (M)")
+                        : (isFemale ? "Viera Rava (F)" : "Viera Rava (M)");
+                    if (isSecondClan) faceOffset = 100;
+                    break;
+                default:
+                    return null;
+            }
+
+            // FFXIV face byte is 1-based (1..4, or 101..104 for second clan on some setups)
+            var faceNum = faceRaw > 100 ? (faceRaw % 100) : Math.Max(1, (int)faceRaw);
+            var faceId = faceOffset + faceNum;
+            return BuildFacePreset(raceName, raceCode, faceId);
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     // Official Reni's Guide (renipaths.carrd.co) Dawntrail 7.0+ paths for Bibo+, Gen3, TBSE & Vanilla
     public static readonly VanillaSkinPreset[] VanillaPresets =

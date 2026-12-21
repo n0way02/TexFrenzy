@@ -33,6 +33,9 @@ public sealed class ModBrowserPopup
     private string _pmpPath = string.Empty;
     private List<ModTextureEntry> _pmpTextures = [];
 
+    private int _selectedFaceRaceIdx;
+    private int _selectedFaceNum = 1;
+
     private string _status = string.Empty;
 
     public ModBrowserPopup(PenumbraBridge penumbra, ProjectManager project, FileDialogManager fileDialogs)
@@ -87,10 +90,16 @@ public sealed class ModBrowserPopup
                 DrawPmpTab();
                 ImGui.EndTabItem();
             }
-            if (ImGui.BeginTabItem(L.T("Active / Vanilla Skins", "Peles Ativas / Vanilla"), _activeTab == 2 ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+            if (ImGui.BeginTabItem(L.T("Body Skins", "Peles de Corpo"), _activeTab == 2 ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
             {
                 if (_activeTab == 2) _activeTab = -1;
                 DrawVanillaTab();
+                ImGui.EndTabItem();
+            }
+            if (ImGui.BeginTabItem(L.T("Face / Makeup", "Rosto / Maquiagem"), _activeTab == 3 ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+            {
+                if (_activeTab == 3) _activeTab = -1;
+                DrawFaceTab();
                 ImGui.EndTabItem();
             }
             ImGui.EndTabBar();
@@ -252,6 +261,75 @@ public sealed class ModBrowserPopup
             }
         }
         ImGui.EndChild();
+    }
+
+    private void DrawFaceTab()
+    {
+        ImGui.TextWrapped(L.T(
+            "Load your character's active or vanilla Face texture (Dawntrail 7.0+) to mix lipsticks, eyeshadows, blush, freckles, and face tattoos!",
+            "Carregue a textura de Rosto ativa ou Vanilla (Dawntrail 7.0+) para misturar batons, sombras, blush, sardas e tatuagens faciais!"));
+        ImGui.Spacing();
+
+        var detected = PenumbraModScanner.TryDetectLocalPlayerFace();
+        if (detected != null)
+        {
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.BgSurface);
+            if (ImGui.BeginChild("##DetectedFaceCard", new Vector2(0, 68), true, ImGuiWindowFlags.NoScrollbar))
+            {
+                ImGui.TextColored(Theme.YellowMain, L.T("Current Character Detected:", "Personagem Atual Detectado:"));
+                ImGui.SameLine();
+                ImGui.TextUnformatted(detected.Label);
+
+                if (Theme.PrimaryYellowButton(L.T("Load Diffuse", "Carregar Diffuse"), new Vector2(140, 26)))
+                    ImportVanilla(detected.Label + " [D]", detected.DiffusePath, TextureChannel.Diffuse);
+                ImGui.SameLine(0, 6);
+                if (Theme.SubtleButton("Normal", false, new Vector2(82, 26)))
+                    ImportVanilla(detected.Label + " [N]", detected.NormalPath, TextureChannel.Normal);
+                ImGui.SameLine(0, 6);
+                if (Theme.SubtleButton("Multi", false, new Vector2(82, 26)))
+                    ImportVanilla(detected.Label + " [M]", detected.MultiPath, TextureChannel.Multi);
+                ImGui.SameLine(0, 10);
+                ImGui.TextDisabled(detected.DiffusePath);
+            }
+            ImGui.EndChild();
+            ImGui.PopStyleColor();
+            ImGui.Spacing();
+        }
+
+        // Manual Race/Clan + Face ID picker
+        var raceOpts = PenumbraModScanner.FaceRaceOptions;
+        var raceNames = raceOpts.Select(r => r.Label).ToArray();
+        _selectedFaceRaceIdx = Math.Clamp(_selectedFaceRaceIdx, 0, raceOpts.Length - 1);
+        var opt = raceOpts[_selectedFaceRaceIdx];
+
+        ImGui.TextDisabled(L.T("Or pick any Race / Clan & Face number:", "Ou escolha qualquer Raça / Clã e número do Rosto:"));
+        ImGui.SetNextItemWidth(280);
+        if (ImGui.Combo("##FaceRace", ref _selectedFaceRaceIdx, raceNames, raceNames.Length))
+        {
+            opt = raceOpts[_selectedFaceRaceIdx];
+            _selectedFaceNum = Math.Clamp(_selectedFaceNum, 1, opt.MaxFaces);
+        }
+
+        ImGui.SameLine(0, 10);
+        ImGui.SetNextItemWidth(130);
+        ImGui.SliderInt("##FaceNum", ref _selectedFaceNum, 1, opt.MaxFaces, L.T("Face %d", "Rosto %d"));
+
+        var manualPreset = PenumbraModScanner.BuildFacePreset(opt.Label, opt.RaceCode, opt.FaceBaseOffset + _selectedFaceNum);
+        ImGui.Spacing();
+
+        if (ImGui.Button(L.T("Load Face Diffuse", "Carregar Diffuse do Rosto"), new Vector2(180, 28)))
+            ImportVanilla(manualPreset.Label + " [D]", manualPreset.DiffusePath, TextureChannel.Diffuse);
+        ImGui.SameLine(0, 6);
+        if (Theme.SubtleButton("Normal", false, new Vector2(84, 28)))
+            ImportVanilla(manualPreset.Label + " [N]", manualPreset.NormalPath, TextureChannel.Normal);
+        ImGui.SameLine(0, 6);
+        if (Theme.SubtleButton("Multi", false, new Vector2(84, 28)))
+            ImportVanilla(manualPreset.Label + " [M]", manualPreset.MultiPath, TextureChannel.Multi);
+
+        ImGui.Spacing();
+        ImGui.TextDisabled($"Diffuse: {manualPreset.DiffusePath}");
+        ImGui.TextDisabled($"Normal:  {manualPreset.NormalPath}");
+        ImGui.TextDisabled($"Multi:   {manualPreset.MultiPath}");
     }
 
     private void DrawTextureEntries(List<ModTextureEntry> entries)

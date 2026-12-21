@@ -19,6 +19,7 @@ public sealed class MainWindow : Window, IDisposable
 {
     private readonly ProjectManager _project;
     private readonly PenumbraBridge _penumbra;
+    private readonly ChangelogWindow _changelog;
     private readonly FileDialogManager _fileDialogs = new();
     private readonly ModBrowserPopup _modBrowser;
     public TutorialOverlay Tutorial { get; } = new();
@@ -28,11 +29,27 @@ public sealed class MainWindow : Window, IDisposable
     private Vector2 _pan = Vector2.Zero;
     private float _brushRadius = 0.035f;
     private float _brushHardness = 0.65f;
+    private bool _brushSymmetry;
     private bool _isPainting;
     private bool _isDraggingLayer;
     private bool _isExporting;
     private bool _showSettings;
     private bool _sliderUndoArmed;
+
+    // Saved projects modal state
+    private bool _openProjectsModal;
+    private string _newProjectName = string.Empty;
+    private System.Collections.Generic.List<SavedProjectInfo> _savedProjects = [];
+
+    // Multi-option .PMP builder modal state
+    private bool _openPmpOptionsModal;
+    private string _pmpModName = "TexFrenzy Custom Pack";
+    private string _pmpAuthor = "TexFrenzy";
+    private string _pmpGroupName = "Style";
+    private string _pmpSnapshotName = string.Empty;
+    private string _pmpModalStatus = string.Empty;
+    private bool _pmpBusy;
+    private readonly System.Collections.Generic.List<PmpOptionVariant> _pmpOptions = [];
 
     private static readonly string[] BlendLabelsEn = ["Normal", "Multiply (Dark Ink)", "Darken", "Overlay", "Screen (Glow)", "Soft Light", "Add", "Normal Map (RNM)"];
     private static readonly string[] BlendLabelsPt = ["Normal", "Multiplicar (Tinta)", "Escurecer", "Sobrepor", "Tela (Brilho)", "Luz Suave", "Adicionar", "Normal Map (RNM)"];
@@ -71,11 +88,12 @@ public sealed class MainWindow : Window, IDisposable
         "Cor Específica da Escama"
     ];
 
-    public MainWindow(ProjectManager project, PenumbraBridge penumbra)
+    public MainWindow(ProjectManager project, PenumbraBridge penumbra, ChangelogWindow changelog)
         : base("TexFrenzy — In-Game Texture Studio###TexFrenzyMain", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
     {
         _project = project;
         _penumbra = penumbra;
+        _changelog = changelog;
         _modBrowser = new ModBrowserPopup(penumbra, project, _fileDialogs);
 
         SizeConstraints = new WindowSizeConstraints
@@ -90,7 +108,14 @@ public sealed class MainWindow : Window, IDisposable
     public override void OnOpen()
     {
         if (!Plugin.Config.TutorialCompleted && !Tutorial.IsActive)
+        {
             Tutorial.Start();
+        }
+        else if (Plugin.Config.AutoShowChangelogOnUpdate &&
+                 !string.Equals(Plugin.Config.LastSeenChangelogVersion, Plugin.CurrentVersion, StringComparison.Ordinal))
+        {
+            _changelog.IsOpen = true;
+        }
     }
 
     public override void PreDraw()
@@ -148,6 +173,8 @@ public sealed class MainWindow : Window, IDisposable
 
             DrawStatusBar();
 
+            DrawProjectsModal();
+            DrawPmpOptionsModal();
             _modBrowser.Draw();
             _fileDialogs.Draw();
         }
@@ -166,9 +193,9 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.SameLine(0, 0);
         ImGui.TextColored(Theme.YellowMain, "FRENZY");
         ImGui.SameLine(0, 8);
-        ImGui.TextDisabled("v1.0.0.1  •  In-Game Texture Studio");
+        ImGui.TextDisabled($"v{Plugin.CurrentVersion}  •  In-Game Texture Studio");
 
-        const float rightW = 392f;
+        const float rightW = 482f;
         var targetX = ImGui.GetWindowWidth() - rightW - 14f;
         if (targetX > ImGui.GetCursorPosX()) ImGui.SameLine(targetX);
         else ImGui.SameLine();
@@ -192,6 +219,12 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.PopStyleColor(3);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(L.T("Open GitHub Issues to report a bug or suggest a feature", "Abrir GitHub Issues para reportar um bug ou sugerir melhoria"));
+
+        ImGui.SameLine(0, 6);
+        if (Theme.SubtleButton(L.T("★ Notes", "★ Notas"), _changelog.IsOpen, new Vector2(84, 28)))
+            _changelog.IsOpen = !_changelog.IsOpen;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(L.T("View Update Notes / Changelog", "Ver Notas de Atualização / Changelog"));
 
         ImGui.SameLine(0, 6);
         if (Theme.SubtleButton(L.T("? Tutorial", "? Tutorial"), Tutorial.IsActive, new Vector2(90, 28)))
@@ -250,8 +283,8 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.EndGroup();
         Tutorial.RegisterTarget("history_bar");
 
-        // RIGHT GROUP: Apply to Character + Revert + Export + New + Settings
-        const float rightBlockW = 472f;
+        // RIGHT GROUP: Apply to Character + Revert + Projects + Export + New + Settings
+        const float rightBlockW = 576f;
         var targetX = ImGui.GetWindowWidth() - rightBlockW - 14f;
         if (targetX > ImGui.GetCursorPosX() + 12f) ImGui.SameLine(targetX);
         else ImGui.SameLine(0, 12);
@@ -282,6 +315,16 @@ public sealed class MainWindow : Window, IDisposable
             ImGui.SetTooltip(L.T("Disable 'TexFrenzy Output' in Penumbra & redraw", "Desativa o 'TexFrenzy Output' no Penumbra e atualiza o personagem"));
 
         ImGui.SameLine(0, 5);
+        if (IconTextButton(FontAwesomeIcon.FolderOpen, L.T("Projects", "Projetos"), new Vector2(98, 28)))
+        {
+            _savedProjects = WorkspacePersistence.ListSavedProjects();
+            _newProjectName = _project.CurrentProjectName;
+            _openProjectsModal = true;
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(L.T("Save, load & switch between multiple named projects", "Salvar, carregar e alternar entre vários projetos salvos"));
+
+        ImGui.SameLine(0, 5);
         if (Theme.SubtleButton(L.T("Export", "Exportar"), false, new Vector2(76, 28)))
             ImGui.OpenPopup("##ExportMenu");
 
@@ -289,6 +332,15 @@ public sealed class MainWindow : Window, IDisposable
         {
             if (ImGui.MenuItem(L.T("Penumbra Mod Pack (.pmp)", "Mod Pack Penumbra (.pmp)")))
                 ExportPmpDialog();
+            if (ImGui.MenuItem(L.T("Penumbra .PMP with Options / Toggles...", "Mod Pack .PMP com Opções / Toggles...")))
+            {
+                _savedProjects = WorkspacePersistence.ListSavedProjects();
+                _pmpModalStatus = string.Empty;
+                if (!string.IsNullOrWhiteSpace(_project.CurrentProjectName))
+                    _pmpModName = _project.CurrentProjectName;
+                _openPmpOptionsModal = true;
+            }
+            ImGui.Separator();
             if (ImGui.MenuItem(L.T("Active Channel (.png)", "Canal Atual (.png)")))
                 ExportImageDialog("png");
             if (ImGui.MenuItem(L.T("Active Channel (.tex)", "Canal Atual (.tex)")))
@@ -358,8 +410,11 @@ public sealed class MainWindow : Window, IDisposable
             if (IconTextButton(FontAwesomeIcon.FileImage, L.T("Image File", "Arquivo de Imagem"), new Vector2(w, 28)))
                 OpenLocalTextureDialog();
 
-            if (Theme.SubtleButton(L.T("+ Active / Vanilla Skin", "+ Pele Ativa / Vanilla"), false, new Vector2(w, 26)))
+            if (Theme.SubtleButton(L.T("+ Body Skin (Bibo/TBSE)", "+ Pele Corpo (Bibo/TBSE)"), false, new Vector2(w, 26)))
                 _modBrowser.Open(2);
+
+            if (Theme.SubtleButton(L.T("+ Face / Makeup Skin", "+ Rosto / Maquiagem"), false, new Vector2(w, 26)))
+                _modBrowser.Open(3);
         }
         ImGui.EndGroup();
         Tutorial.RegisterTarget("import_card");
@@ -391,6 +446,10 @@ public sealed class MainWindow : Window, IDisposable
 
                 ImGui.SetNextItemWidth(w);
                 ImGui.SliderFloat("##BrushHd", ref _brushHardness, 0.05f, 0.99f, L.T("Hardness: %.2f", "Dureza: %.2f"));
+
+                UiControls.ToggleRow("BrushSym", L.T("Symmetry (Mirror X)", "Simetria (Espelho X)"), ref _brushSymmetry);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(L.T("Paints/erases symmetrically on both left and right sides at once", "Pinta/apaga simetricamente nos lados esquerdo e direito ao mesmo tempo"));
 
                 var sel = _project.ActiveDoc.SelectedLayer;
                 if (sel != null)
@@ -583,7 +642,7 @@ public sealed class MainWindow : Window, IDisposable
                         _project.PushUndo();
                         _isPainting = true;
                     }
-                    _project.PaintMaskAt(sel, uv.X, uv.Y, _brushRadius, _brushHardness, _tool == EditorTool.EraseMask);
+                    _project.PaintMaskAt(sel, uv.X, uv.Y, _brushRadius, _brushHardness, _tool == EditorTool.EraseMask, _brushSymmetry);
                     break;
                 case EditorTool.Eyedropper when sel != null && inTex:
                     var sampled = _project.SampleColorAt(sel, uv.X, uv.Y);
@@ -605,24 +664,77 @@ public sealed class MainWindow : Window, IDisposable
             _isDraggingLayer = false;
         }
 
-        if (hovered && _tool is EditorTool.EraseMask or EditorTool.RestoreMask)
+        if (_tool is EditorTool.EraseMask or EditorTool.RestoreMask)
         {
-            var rScreen = _brushRadius * drawSide;
-            var ringCol = _tool == EditorTool.EraseMask ? Theme.RedDanger : Theme.GreenAccent;
-            dl.AddCircle(mousePos, rScreen, Theme.ColU32(ringCol), 32, 1.8f);
+            if (_brushSymmetry)
+            {
+                var midX = texMin.X + drawSide * 0.5f;
+                dl.AddLine(new Vector2(midX, texMin.Y), new Vector2(midX, texMax.Y),
+                    Theme.ColU32(new Vector4(0.35f, 0.85f, 1.00f, 0.55f)), 1.5f);
+            }
+            if (hovered)
+            {
+                var rScreen = _brushRadius * drawSide;
+                var ringCol = _tool == EditorTool.EraseMask ? Theme.RedDanger : Theme.GreenAccent;
+                dl.AddCircle(mousePos, rScreen, Theme.ColU32(ringCol), 32, 1.8f);
+                if (_brushSymmetry)
+                {
+                    var mirrorX = texMin.X + (1f - uv.X) * drawSide;
+                    dl.AddCircle(new Vector2(mirrorX, mousePos.Y), rScreen, Theme.ColU32(Theme.CyanAccent), 32, 1.4f);
+                }
+            }
         }
 
         dl.PopClipRect();
 
-        // Bottom target bar: Body Preset + Target Game Path
+        // Bottom target bar: Body / Face Preset + Target Game Path
         ImGui.Spacing();
-        if (Theme.SubtleButton(L.T("Body Preset...", "Escolher Corpo..."), false, new Vector2(132, 26)))
+        if (Theme.SubtleButton(L.T("Body / Face...", "Corpo / Rosto..."), false, new Vector2(138, 26)))
             ImGui.OpenPopup("##BodyPresetPopup");
 
         if (ImGui.BeginPopup("##BodyPresetPopup"))
         {
-            ImGui.TextColored(Theme.YellowMain, L.T("Target Body (Reni's Guide paths)", "Corpo Alvo (Caminhos Reni's Guide)"));
+            var detectedFace = PenumbraModScanner.TryDetectLocalPlayerFace();
+            if (detectedFace != null)
+            {
+                ImGui.TextColored(Theme.YellowMain, L.T("Current Character", "Personagem Atual"));
+                if (ImGui.MenuItem($"★ {detectedFace.Label}"))
+                {
+                    _project.Diffuse.TargetGamePath = detectedFace.DiffusePath;
+                    _project.Normal.TargetGamePath  = detectedFace.NormalPath;
+                    _project.Multi.TargetGamePath   = detectedFace.MultiPath;
+                    _project.MarkDirty();
+                    _project.StatusMessage = L.T($"Target Face: {detectedFace.Label}", $"Rosto Alvo: {detectedFace.Label}");
+                }
+                ImGui.Separator();
+            }
+
+            if (ImGui.BeginMenu(L.T("Face / Makeup Presets (Dawntrail)", "Rosto / Maquiagem (Dawntrail)")))
+            {
+                foreach (var raceOpt in PenumbraModScanner.FaceRaceOptions)
+                {
+                    if (ImGui.BeginMenu(raceOpt.Label))
+                    {
+                        for (var fn = 1; fn <= raceOpt.MaxFaces; fn++)
+                        {
+                            var fp = PenumbraModScanner.BuildFacePreset(raceOpt.Label, raceOpt.RaceCode, raceOpt.FaceBaseOffset + fn);
+                            if (ImGui.MenuItem(L.T($"Face {fn}  ({raceOpt.RaceCode}/f{raceOpt.FaceBaseOffset + fn:D4})", $"Rosto {fn}  ({raceOpt.RaceCode}/f{raceOpt.FaceBaseOffset + fn:D4})")))
+                            {
+                                _project.Diffuse.TargetGamePath = fp.DiffusePath;
+                                _project.Normal.TargetGamePath  = fp.NormalPath;
+                                _project.Multi.TargetGamePath   = fp.MultiPath;
+                                _project.MarkDirty();
+                                _project.StatusMessage = L.T($"Target Face: {fp.Label}", $"Rosto Alvo: {fp.Label}");
+                            }
+                        }
+                        ImGui.EndMenu();
+                    }
+                }
+                ImGui.EndMenu();
+            }
+
             ImGui.Separator();
+            ImGui.TextColored(Theme.YellowMain, L.T("Target Body (Reni's Guide paths)", "Corpo Alvo (Caminhos Reni's Guide)"));
             foreach (var preset in PenumbraModScanner.VanillaPresets)
             {
                 if (ImGui.MenuItem(preset.Label))
@@ -910,6 +1022,21 @@ public sealed class MainWindow : Window, IDisposable
                 if (ImGui.Checkbox(L.T("Flip V", "Espelhar V"), ref fv)) { _project.PushUndo(); sel.FlipV = fv; _project.MarkDirty(); }
                 ImGui.SameLine();
                 if (Theme.SubtleButton(L.T("Reset", "Resetar"), false, new Vector2(72, 22))) { _project.PushUndo(); sel.ResetTransform(); _project.MarkDirty(); }
+
+                if (Theme.SubtleButton(L.T("Duplicate + Flip H (Mirror Side)", "Duplicar Espelhado (Outro Lado)"), false, new Vector2(w, 24)))
+                {
+                    _project.PushUndo();
+                    var mirrored = sel.Duplicate();
+                    mirrored.Name = sel.Name + L.T(" (Mirrored)", " (Espelhado)");
+                    mirrored.FlipH = !sel.FlipH;
+                    mirrored.OffsetX = -sel.OffsetX;
+                    var idx = doc.Layers.IndexOf(sel);
+                    doc.Layers.Insert(idx >= 0 ? idx + 1 : doc.Layers.Count, mirrored);
+                    doc.SelectedLayerId = mirrored.Id;
+                    _project.MarkDirty();
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(L.T("Creates a mirrored copy on the opposite side (great for arms, legs, cheeks & eyes!)", "Cria uma cópia espelhada no lado oposto (ótimo para braços, pernas, bochechas e olhos!)"));
             }
 
             if (ImGui.CollapsingHeader(L.T("Color & Tint", "Cor & Tint")))
@@ -969,6 +1096,11 @@ public sealed class MainWindow : Window, IDisposable
         var penCol = _penumbra.IsAvailable ? Theme.GreenAccent : Theme.OrangeAccent;
         var penTxt = _penumbra.IsAvailable ? "Penumbra IPC: OK" : "Penumbra IPC: Offline";
         ImGui.TextColored(penCol, penTxt);
+        if (!string.IsNullOrWhiteSpace(_project.CurrentProjectName))
+        {
+            ImGui.SameLine(0, 12);
+            ImGui.TextColored(Theme.YellowMain, $"[{_project.CurrentProjectName}]");
+        }
         ImGui.SameLine(0, 14);
         if (_project.IsCompositing)
             ImGui.TextColored(Theme.CyanAccent, L.T("Rendering...", "Renderizando..."));
@@ -976,6 +1108,326 @@ public sealed class MainWindow : Window, IDisposable
             ImGui.TextUnformatted(_project.StatusMessage);
         else
             ImGui.TextDisabled(L.T("Auto-Save Active  •  /texfrenzy", "Auto-Save Ativo  •  /texfrenzy"));
+    }
+
+    private void DrawProjectsModal()
+    {
+        var title = L.T("Saved Projects###TexFrenzyProjects", "Projetos Salvos###TexFrenzyProjects");
+        if (_openProjectsModal)
+        {
+            ImGui.OpenPopup(title);
+            _openProjectsModal = false;
+        }
+
+        ImGui.SetNextWindowSize(new Vector2(620, 440), ImGuiCond.Appearing);
+        var open = true;
+        if (!ImGui.BeginPopupModal(title, ref open, ImGuiWindowFlags.None))
+            return;
+
+        ImGui.TextDisabled(L.T(
+            "Save multiple looks (e.g. Casual, Raid Glow, Face Makeup, Alts) and switch anytime without losing layers.",
+            "Salve vários looks (ex.: Casual, Maquiagem, Alt) e alterne quando quiser sem perder suas camadas."));
+        ImGui.Spacing();
+
+        ImGui.SetNextItemWidth(380);
+        ImGui.InputTextWithHint("##ProjName", L.T("Project name (e.g. Au Ra Main - Casual)...", "Nome do projeto (ex.: Au Ra Main - Casual)..."), ref _newProjectName, 80);
+        ImGui.SameLine(0, 8);
+        if (Theme.PrimaryYellowButton(L.T("Save New Slot", "Salvar Novo"), new Vector2(140, 28)))
+        {
+            WorkspacePersistence.SaveNamedProject(_project, _newProjectName);
+            _savedProjects = WorkspacePersistence.ListSavedProjects();
+        }
+
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.Spacing();
+
+        var avail = ImGui.GetContentRegionAvail();
+        if (ImGui.BeginChild("##SavedProjectsList", new Vector2(0, avail.Y - 42f), true))
+        {
+            if (_savedProjects.Count == 0)
+            {
+                ImGui.TextDisabled(L.T("No saved projects yet. Enter a name above and click Save New Slot!", "Nenhum projeto salvo ainda. Digite um nome acima e clique em Salvar Novo!"));
+            }
+            else
+            {
+                for (var i = 0; i < _savedProjects.Count; i++)
+                {
+                    var p = _savedProjects[i];
+                    ImGui.PushID(p.SlotId);
+
+                    var isCurrent = string.Equals(p.DisplayName, _project.CurrentProjectName, StringComparison.OrdinalIgnoreCase);
+                    ImGui.TextColored(isCurrent ? Theme.YellowMain : Theme.TextWhite, p.DisplayName);
+                    ImGui.SameLine();
+                    ImGui.TextDisabled($"({p.TotalLayers} {L.T("layers", "camadas")} • {p.SavedAtUtc.ToLocalTime():dd/MM HH:mm})");
+
+                    if (!string.IsNullOrWhiteSpace(p.TargetPath))
+                        ImGui.TextDisabled($"  {p.TargetPath}");
+
+                    if (Theme.PrimaryYellowButton(L.T("Load", "Carregar"), new Vector2(88, 24)))
+                    {
+                        WorkspacePersistence.LoadNamedProject(_project, p.SlotId);
+                        ImGui.CloseCurrentPopup();
+                    }
+                    ImGui.SameLine(0, 6);
+                    if (Theme.SubtleButton(L.T("Overwrite", "Atualizar"), false, new Vector2(92, 24)))
+                    {
+                        WorkspacePersistence.SaveNamedProject(_project, p.DisplayName, p.SlotId);
+                        _savedProjects = WorkspacePersistence.ListSavedProjects();
+                    }
+                    ImGui.SameLine(0, 6);
+                    ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.55f, 0.14f, 0.22f, 1f));
+                    ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.RedDanger);
+                    if (ImGui.Button(L.T("Delete", "Apagar"), new Vector2(76, 24)))
+                    {
+                        WorkspacePersistence.DeleteNamedProject(p.SlotId);
+                        _savedProjects = WorkspacePersistence.ListSavedProjects();
+                    }
+                    ImGui.PopStyleColor(2);
+
+                    ImGui.Separator();
+                    ImGui.PopID();
+                }
+            }
+        }
+        ImGui.EndChild();
+
+        ImGui.Spacing();
+        if (ImGui.Button(L.T("Close", "Fechar"), new Vector2(110, 28)))
+            ImGui.CloseCurrentPopup();
+
+        ImGui.EndPopup();
+    }
+
+    private void DrawPmpOptionsModal()
+    {
+        var title = L.T("Export .PMP with Penumbra Options###TexFrenzyPmpOptions", "Exportar .PMP com Opções Penumbra###TexFrenzyPmpOptions");
+        if (_openPmpOptionsModal)
+        {
+            ImGui.OpenPopup(title);
+            _openPmpOptionsModal = false;
+        }
+
+        ImGui.SetNextWindowSize(new Vector2(680, 540), ImGuiCond.Appearing);
+        var open = true;
+        if (!ImGui.BeginPopupModal(title, ref open, ImGuiWindowFlags.None))
+            return;
+
+        ImGui.TextWrapped(L.T(
+            "Build a single .PMP mod pack with selectable Penumbra options (e.g. 'Arms Only', 'Full Body', 'Off'). Capture snapshots from the current canvas or pull from your Saved Projects!",
+            "Monte um único mod .PMP com opções selecionáveis no Penumbra (ex.: 'Só Braços', 'Corpo Todo', 'Desligado'). Capture variações do canvas atual ou puxe dos seus Projetos Salvos!"));
+        ImGui.Spacing();
+
+        ImGui.SetNextItemWidth(220);
+        ImGui.InputText(L.T("Mod Name", "Nome do Mod"), ref _pmpModName, 80);
+        ImGui.SameLine(0, 12);
+        ImGui.SetNextItemWidth(160);
+        ImGui.InputText(L.T("Group Name", "Nome do Grupo"), ref _pmpGroupName, 48);
+
+        ImGui.SetNextItemWidth(220);
+        ImGui.InputText(L.T("Author", "Autor"), ref _pmpAuthor, 48);
+
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.Spacing();
+
+        // Add option actions
+        ImGui.BeginDisabled(_pmpBusy);
+        ImGui.SetNextItemWidth(240);
+        ImGui.InputTextWithHint("##SnapName", L.T("Option label (e.g. Full Tattoos)...", "Nome da opção (ex.: Full Tatuagens)..."), ref _pmpSnapshotName, 64);
+        ImGui.SameLine(0, 6);
+        if (Theme.PrimaryYellowButton(L.T("+ Capture Current Canvas", "+ Capturar Canvas Atual"), new Vector2(196, 26)))
+        {
+            var optLabel = string.IsNullOrWhiteSpace(_pmpSnapshotName)
+                ? $"Option {_pmpOptions.Count + 1}"
+                : _pmpSnapshotName.Trim();
+            _pmpBusy = true;
+            _pmpModalStatus = L.T("Rendering option...", "Renderizando opção...");
+            Task.Run(() =>
+            {
+                try
+                {
+                    var (variant, err) = PenumbraExporter.CaptureOptionFromProject(_project, optLabel);
+                    if (variant != null)
+                    {
+                        lock (_pmpOptions) { _pmpOptions.Add(variant); }
+                        _pmpModalStatus = L.T($"Captured '{optLabel}' ({variant.ChannelTextures.Count} channel(s)).", $"Capturada '{optLabel}' ({variant.ChannelTextures.Count} canal(is)).");
+                    }
+                    else
+                    {
+                        _pmpModalStatus = err;
+                    }
+                }
+                catch (Exception ex) { _pmpModalStatus = $"Error: {ex.Message}"; }
+                finally { _pmpBusy = false; }
+            });
+            _pmpSnapshotName = string.Empty;
+        }
+
+        ImGui.SameLine(0, 6);
+        if (Theme.SubtleButton(L.T("+ Add 'None / Off'", "+ Opção 'Desligado'"), false, new Vector2(150, 26)))
+        {
+            lock (_pmpOptions)
+            {
+                _pmpOptions.Add(new PmpOptionVariant
+                {
+                    Name = L.T("None (Off)", "Nenhum (Desligado)"),
+                    IsEmptyToggle = true
+                });
+            }
+            _pmpModalStatus = L.T("Added empty toggle option.", "Adicionada opção vazia (desligado).");
+        }
+
+        if (_savedProjects.Count > 0)
+        {
+            if (Theme.SubtleButton(L.T("+ Add from Saved Project...", "+ Puxar de Projeto Salvo..."), false, new Vector2(210, 24)))
+                ImGui.OpenPopup("##PmpAddFromSaved");
+
+            if (ImGui.BeginPopup("##PmpAddFromSaved"))
+            {
+                foreach (var sp in _savedProjects)
+                {
+                    if (ImGui.MenuItem($"{sp.DisplayName}  ({sp.TotalLayers} {L.T("layers", "camadas")})"))
+                    {
+                        var slotId = sp.SlotId;
+                        var label = sp.DisplayName;
+                        _pmpBusy = true;
+                        _pmpModalStatus = L.T($"Rendering '{label}'...", $"Renderizando '{label}'...");
+                        Task.Run(() =>
+                        {
+                            try
+                            {
+                                var temp = WorkspacePersistence.LoadDetachedProject(slotId, out var loadedName);
+                                if (temp == null)
+                                {
+                                    _pmpModalStatus = L.T("Project has no layers.", "Projeto sem camadas.");
+                                    return;
+                                }
+                                var (variant, err) = PenumbraExporter.CaptureOptionFromProject(temp, string.IsNullOrWhiteSpace(loadedName) ? label : loadedName);
+                                if (variant != null)
+                                {
+                                    lock (_pmpOptions) { _pmpOptions.Add(variant); }
+                                    _pmpModalStatus = L.T($"Added '{variant.Name}' ({variant.ChannelTextures.Count} channel(s)).", $"Adicionada '{variant.Name}' ({variant.ChannelTextures.Count} canal(is)).");
+                                }
+                                else _pmpModalStatus = err;
+                            }
+                            catch (Exception ex) { _pmpModalStatus = $"Error: {ex.Message}"; }
+                            finally { _pmpBusy = false; }
+                        });
+                    }
+                }
+                ImGui.EndPopup();
+            }
+        }
+        ImGui.EndDisabled();
+
+        ImGui.Spacing();
+
+        // Options list
+        var avail = ImGui.GetContentRegionAvail();
+        if (ImGui.BeginChild("##PmpOptionsList", new Vector2(0, MathF.Max(140f, avail.Y - 72f)), true))
+        {
+            lock (_pmpOptions)
+            {
+                if (_pmpOptions.Count == 0)
+                {
+                    ImGui.TextDisabled(L.T("No options added yet. Capture the current canvas or pick from Saved Projects above!", "Nenhuma opção adicionada ainda. Capture o canvas atual ou puxe de Projetos Salvos acima!"));
+                }
+                else
+                {
+                    for (var i = 0; i < _pmpOptions.Count; i++)
+                    {
+                        var opt = _pmpOptions[i];
+                        ImGui.PushID(i);
+
+                        ImGui.TextColored(Theme.YellowMain, $"#{i + 1}");
+                        ImGui.SameLine(0, 8);
+
+                        var optName = opt.Name;
+                        ImGui.SetNextItemWidth(240);
+                        if (ImGui.InputText("##OptNm", ref optName, 64))
+                            opt.Name = optName;
+
+                        ImGui.SameLine(0, 8);
+                        ImGui.TextDisabled(opt.IsEmptyToggle
+                            ? L.T("(Empty / Off)", "(Vazio / Desligado)")
+                            : $"({opt.ChannelTextures.Count} {L.T("tex", "tex")})");
+
+                        ImGui.SameLine(ImGui.GetContentRegionAvail().X - 96f);
+                        if (IconButton(FontAwesomeIcon.ChevronUp, "##oup", new Vector2(24, 24)) && i > 0)
+                            (_pmpOptions[i], _pmpOptions[i - 1]) = (_pmpOptions[i - 1], _pmpOptions[i]);
+                        ImGui.SameLine(0, 4);
+                        if (IconButton(FontAwesomeIcon.ChevronDown, "##odn", new Vector2(24, 24)) && i < _pmpOptions.Count - 1)
+                            (_pmpOptions[i], _pmpOptions[i + 1]) = (_pmpOptions[i + 1], _pmpOptions[i]);
+                        ImGui.SameLine(0, 4);
+                        if (IconButton(FontAwesomeIcon.Trash, "##odel", new Vector2(24, 24), false, new Vector4(0.58f, 0.14f, 0.22f, 1f), Theme.RedDanger))
+                        {
+                            _pmpOptions.RemoveAt(i);
+                            ImGui.PopID();
+                            break;
+                        }
+
+                        ImGui.Separator();
+                        ImGui.PopID();
+                    }
+                }
+            }
+        }
+        ImGui.EndChild();
+
+        if (!string.IsNullOrEmpty(_pmpModalStatus))
+            ImGui.TextColored(Theme.CyanAccent, _pmpModalStatus);
+
+        ImGui.Spacing();
+        ImGui.BeginDisabled(_pmpBusy || _pmpOptions.Count == 0);
+        if (Theme.PrimaryYellowButton(L.T("Export Multi-Option .PMP...", "Exportar .PMP com Opções..."), new Vector2(230, 28)))
+        {
+            var snapshotList = _pmpOptions.ToArray();
+            var mName = _pmpModName;
+            var mAuthor = _pmpAuthor;
+            var mGroup = _pmpGroupName;
+            var defaultFile = string.IsNullOrWhiteSpace(mName) ? "TexFrenzy_Options.pmp" : $"{mName.Trim().Replace(' ', '_')}.pmp";
+
+            _fileDialogs.SaveFileDialog(
+                L.T("Export Multi-Option Penumbra Mod Pack (.pmp)", "Exportar Mod Pack .PMP com Opções"),
+                "Penumbra Mod Pack{.pmp}",
+                defaultFile,
+                ".pmp",
+                (ok, path) =>
+                {
+                    if (!ok || string.IsNullOrWhiteSpace(path)) return;
+                    if (!path.EndsWith(".pmp", StringComparison.OrdinalIgnoreCase)) path += ".pmp";
+                    Plugin.Config.LastDirectory = Path.GetDirectoryName(path) ?? string.Empty;
+                    Plugin.Config.Save();
+                    _isExporting = true;
+                    Task.Run(() =>
+                    {
+                        try
+                        {
+                            var (_, msg) = PenumbraExporter.ExportMultiOptionPmp(path, mName, mAuthor, mGroup, snapshotList);
+                            _project.StatusMessage = msg;
+                        }
+                        catch (Exception ex) { _project.StatusMessage = $"Error: {ex.Message}"; }
+                        finally { _isExporting = false; }
+                    });
+                },
+                string.IsNullOrWhiteSpace(Plugin.Config.LastDirectory) ? null : Plugin.Config.LastDirectory);
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndDisabled();
+
+        ImGui.SameLine(0, 8);
+        if (Theme.SubtleButton(L.T("Clear List", "Limpar Lista"), false, new Vector2(100, 28)))
+        {
+            lock (_pmpOptions) { _pmpOptions.Clear(); }
+            _pmpModalStatus = string.Empty;
+        }
+
+        ImGui.SameLine(0, 8);
+        if (ImGui.Button(L.T("Close", "Fechar"), new Vector2(96, 28)))
+            ImGui.CloseCurrentPopup();
+
+        ImGui.EndPopup();
     }
 
     private static bool IconButton(FontAwesomeIcon icon, string id, Vector2 size, bool active = false, Vector4? customBg = null, Vector4? customHover = null)

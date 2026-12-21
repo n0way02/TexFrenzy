@@ -19,13 +19,16 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] public static IDataManager DataManager { get; private set; } = null!;
     [PluginService] public static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] public static IFramework Framework { get; private set; } = null!;
+    [PluginService] public static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] public static IPluginLog Log { get; private set; } = null!;
 
     public static Configuration Config { get; private set; } = null!;
+    public static string CurrentVersion => typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "1.1.0.0";
 
     private readonly WindowSystem _windowSystem = new("TexFrenzy");
     private readonly ProjectManager _project;
     private readonly PenumbraBridge _penumbra;
+    private readonly ChangelogWindow _changelogWindow;
     private readonly MainWindow _mainWindow;
 
     public Plugin()
@@ -35,8 +38,10 @@ public sealed class Plugin : IDalamudPlugin
         _project = new ProjectManager();
         WorkspacePersistence.LoadSession(_project);
         _penumbra = new PenumbraBridge();
-        _mainWindow = new MainWindow(_project, _penumbra);
+        _changelogWindow = new ChangelogWindow();
+        _mainWindow = new MainWindow(_project, _penumbra, _changelogWindow);
         _windowSystem.AddWindow(_mainWindow);
+        _windowSystem.AddWindow(_changelogWindow);
 
         CommandManager.AddHandler("/texfrenzy", new CommandInfo(OnCommand)
         {

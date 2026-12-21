@@ -30,6 +30,7 @@ public sealed class ProjectManager : IDisposable
     public IDalamudTextureWrap? PreviewWrap { get; private set; }
     public bool IsCompositing { get; private set; }
     public string StatusMessage { get; set; } = string.Empty;
+    public string CurrentProjectName { get; set; } = string.Empty;
 
     private sealed class HistoryState
     {
@@ -238,9 +239,16 @@ public sealed class ProjectManager : IDisposable
         PreviewWrap?.Dispose();
         PreviewWrap = null;
         LastPreviewImage = null;
+        CurrentProjectName = string.Empty;
         _autosavePending = false;
         WorkspacePersistence.ClearAutosave();
         StatusMessage = L.T("Cleared workspace.", "Projeto limpo.");
+    }
+
+    public void ResetHistory()
+    {
+        _undoStack.Clear();
+        _redoStack.Clear();
     }
 
     public void SaveNowSync()
@@ -268,12 +276,21 @@ public sealed class ProjectManager : IDisposable
 
     public bool UndoMask() => Undo();
 
-    /// <summary>Paints a soft circular brush dab on the selected layer's alpha mask.</summary>
-    public void PaintMaskAt(TextureLayer layer, float u, float v, float radiusNorm, float hardness, bool erase)
+    /// <summary>Paints a soft circular brush dab on the selected layer's alpha mask (with optional Horizontal Symmetry).</summary>
+    public void PaintMaskAt(TextureLayer layer, float u, float v, float radiusNorm, float hardness, bool erase, bool mirrorX = false)
     {
         layer.EnsureMask();
-        var mask = layer.Mask!;
-        var size = layer.MaskSize;
+        PaintMaskDab(layer.Mask!, layer.MaskSize, u, v, radiusNorm, hardness, erase);
+        if (mirrorX)
+            PaintMaskDab(layer.Mask!, layer.MaskSize, 1f - u, v, radiusNorm, hardness, erase);
+
+        ActiveDoc.Dirty = true;
+        _autosavePending = true;
+        _lastEditUtc = DateTime.UtcNow;
+    }
+
+    private static void PaintMaskDab(byte[] mask, int size, float u, float v, float radiusNorm, float hardness, bool erase)
+    {
         var cx = u * size;
         var cy = v * size;
         var rPx = MathF.Max(1f, radiusNorm * size);
@@ -307,8 +324,6 @@ public sealed class ProjectManager : IDisposable
                 mask[idx] = (byte)Math.Clamp((int)(next + 0.5f), 0, 255);
             }
         }
-
-        ActiveDoc.Dirty = true;
     }
 
     /// <summary>Samples RGB color at normalized canvas UV from the selected layer's source image.</summary>
