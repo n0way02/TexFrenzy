@@ -195,7 +195,7 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.SameLine(0, 8);
         ImGui.TextDisabled($"v{Plugin.CurrentVersion}  •  In-Game Texture Studio");
 
-        const float rightW = 482f;
+        const float rightW = 558f;
         var targetX = ImGui.GetWindowWidth() - rightW - 14f;
         if (targetX > ImGui.GetCursorPosX()) ImGui.SameLine(targetX);
         else ImGui.SameLine();
@@ -209,6 +209,16 @@ public sealed class MainWindow : Window, IDisposable
                 "O TexFrenzy é 100% grátis e te poupa horas no Photoshop direto no FFXIV. Considere apoiar!"),
             () => TutorialOverlay.OpenUrl("https://www.patreon.com/cw/n0way02"),
             () => TutorialOverlay.OpenUrl("https://ko-fi.com/n0way02"));
+
+        ImGui.SameLine(0, 6);
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.24f, 0.27f, 0.65f, 0.92f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.35f, 0.40f, 0.95f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.28f, 0.32f, 0.80f, 1f));
+        if (ImGui.Button("Discord", new Vector2(70, 28)))
+            TutorialOverlay.OpenUrl("https://discord.gg/GPPtXCNzDT");
+        ImGui.PopStyleColor(3);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(L.T("Join the Frenzy Plugins Discord community!", "Entre no Discord oficial Frenzy Plugins!"));
 
         ImGui.SameLine(0, 6);
         ImGui.PushStyleColor(ImGuiCol.Button, Theme.BgSurface);
